@@ -1,0 +1,11 @@
+config,tool,family,lut,ff,carry4,carry8,dsp
+bf16_add_l1,Yosys 0.70+370,xcup,303,21,30,0,0
+bf16_add_l3,Yosys 0.70+370,xcup,305,92,30,0,0
+bf16_mul_l1,Yosys 0.70+370,xcup,225,21,23,0,1
+bf16_mul_l3,Yosys 0.70+370,xcup,227,86,23,0,1
+fp32_add_l1,Yosys 0.70+370,xcup,654,37,43,0,0
+fp32_add_l3,Yosys 0.70+370,xcup,656,156,43,0,0
+fp32_mul_l3,Yosys 0.70+370,xcup,679,166,35,0,2
+bf16_widen_mul_l1,Yosys 0.70+370,xcup,375,37,27,0,1
+bf16_widen_mul_l3,Yosys 0.70+370,xcup,377,102,27,0,1
+fp32_to_bf16_l1,Yosys 0.70+370,xcup,35,21,4,0,0

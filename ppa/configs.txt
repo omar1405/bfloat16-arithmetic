@@ -1,0 +1,11 @@
+# NAME TOP CLK_NS PARAMS
+bf16_add_l1 fp_add 2.5 FRAC_W=7,LATENCY=1
+bf16_add_l3 fp_add 2.5 FRAC_W=7,LATENCY=3
+bf16_mul_l1 fp_mul 2.5 LATENCY=1
+bf16_mul_l3 fp_mul 2.5 LATENCY=3
+fp32_add_l1 fp_add 2.5 LATENCY=1
+fp32_add_l3 fp_add 2.5 LATENCY=3
+fp32_mul_l3 fp_mul 2.5 FRAC_W=23,LATENCY=3
+bf16_widen_mul_l1 fp_mul_widen 2.5 LATENCY=1
+bf16_widen_mul_l3 fp_mul_widen 2.5 LATENCY=3
+fp32_to_bf16_l1 fp_convert 2.5 LATENCY=1

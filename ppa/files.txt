@@ -1,0 +1,9 @@
+rtl/fp_delay_stage.v
+rtl/fp_delay.v
+rtl/fp_normalize.v
+rtl/fp_shift_right_jam.v
+rtl/fp_round.v
+rtl/fp_mul_widen.v
+rtl/fp_mul.v
+rtl/fp_add.v
+rtl/fp_convert.v
