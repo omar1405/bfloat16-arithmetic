@@ -142,12 +142,12 @@ flow table below is populated from implementation reports.
 | `fp32_to_int32` | FRAC_W=23, INT_W=32 | n/a | n/a | n/a | n/a | n/a | n/a |
 | `int32_to_fp32` | FRAC_W=23, INT_W=32 | n/a | n/a | n/a | n/a | n/a | n/a |
 
-- **Vivado**: Vivado, part `xczu7ev-ffvc1156-2-e` (ZCU104), out-of-context, placed and routed. Fmax = 1 / (clock period − WNS), capped by the clock pulse-width limit. BRAM counts RAMB36 tiles (a RAMB18 is 0.5).
+- **Vivado**: Vivado, part `xczu7ev-ffvc1156-2-e` (ZCU104), out-of-context, placed and routed. Fmax is the lowest of three limits: the worst logic path, 1 / (clock period − WNS); the minimum clock period of the cells used, from the pulse-width checks of the timing report (637 MHz for a RAMB36); and the 775 MHz limit of the clock buffer (DS925, speed grade -2), which an out-of-context run does not contain. BRAM counts RAMB36 tiles (a RAMB18 is 0.5).
 - **Dynamic power** is Vivado's vectorless estimate at the constrained clock, so compare it between configurations, not against measurements.
 - n/a means the run is missing or failed. Raw tool reports are not committed; the parsed CSV files are in [`ppa/results/`](ppa/results/).
 <!-- PPA-TABLE:END -->
 
-The [Yosys resource snapshot](ppa/results/ppa_yosys.csv) records the ten
+The [Yosys resource snapshot](ppa/results/ppa_yosys.csv) records the 19
 configurations mapped to UltraScale+ primitives. Reproduce the mapping with
 `make synth`. The script writes resource counts to
 `build/synth/resources.csv`. Timing and power require a separate
@@ -162,8 +162,8 @@ includes exhaustive operand pairs in two tiny formats, every BF16 encoding
 for widening conversion, directed single-precision and BF16 boundaries,
 deterministic random vectors, continuous traffic, bubbles and reset while
 a transaction is pending. NumPy independently cross-checks random FP32
-addition and multiplication result bits. The default suite checks 1,664,278
-RTL transactions and 100,000 NumPy comparisons.
+addition and multiplication result bits. The default suite checks 5,325,751
+RTL results and 100,000 NumPy comparisons.
 
 The fused multiply-add is checked on every operand triple of a format with
 three exponent bits and two fraction bits, at every latency, and on directed

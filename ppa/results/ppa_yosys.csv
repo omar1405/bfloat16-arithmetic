@@ -9,3 +9,12 @@ fp32_mul_l3,Yosys 0.70+370,xcup,679,166,35,0,2
 bf16_widen_mul_l1,Yosys 0.70+370,xcup,375,37,27,0,1
 bf16_widen_mul_l3,Yosys 0.70+370,xcup,377,102,27,0,1
 fp32_to_bf16_l1,Yosys 0.70+370,xcup,35,21,4,0,0
+bf16_fma_l1,Yosys 0.70+370,xcup,829,21,74,0,1
+bf16_fma_l3,Yosys 0.70+370,xcup,831,151,74,0,1
+fp32_fma_l3,Yosys 0.70+370,xcup,2451,315,128,0,2
+bf16_compare,Yosys 0.70+370,xcup,36,9,2,0,0
+bf16_classify,Yosys 0.70+370,xcup,18,11,0,0,0
+bf16_to_int16,Yosys 0.70+370,xcup,121,21,14,0,0
+int16_to_bf16,Yosys 0.70+370,xcup,187,21,18,0,0
+fp32_to_int32,Yosys 0.70+370,xcup,230,37,20,0,0
+int32_to_fp32,Yosys 0.70+370,xcup,403,37,26,0,0
