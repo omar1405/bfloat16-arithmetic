@@ -120,3 +120,114 @@ def add(a, b, fmt):
     total = lhs + rhs
     negative_zero = total == 0 and sign_a == sign_b == 1
     return fmt.encode(int(total < 0 or negative_zero), abs(total), common_scale)
+
+
+def fma(a, b, c, fmt):
+    """a * b + c with one rounding."""
+    kind_a, sign_a, mag_a, scale_a = fmt.decode(a)
+    kind_b, sign_b, mag_b, scale_b = fmt.decode(b)
+    kind_c, sign_c, mag_c, scale_c = fmt.decode(c)
+    product_sign = sign_a ^ sign_b
+    product_inf = "inf" in (kind_a, kind_b)
+    kinds = (kind_a, kind_b, kind_c)
+    invalid = "snan" in kinds or (
+        kind_a == "inf" and kind_b == "finite" and mag_b == 0
+    ) or (
+        kind_b == "inf" and kind_a == "finite" and mag_a == 0
+    ) or (
+        product_inf and "nan" not in kind_a + kind_b
+        and kind_c == "inf" and sign_c != product_sign
+    )
+    if invalid or "qnan" in kinds:
+        return fmt.quiet_nan, INVALID if invalid else 0
+    if product_inf:
+        return fmt.infinity(product_sign), 0
+    if kind_c == "inf":
+        return fmt.infinity(sign_c), 0
+
+    common_scale = min(scale_a + scale_b, scale_c)
+    product = (mag_a * mag_b) << (scale_a + scale_b - common_scale)
+    addend = mag_c << (scale_c - common_scale)
+    total = (-product if product_sign else product) + (-addend if sign_c else addend)
+    if total == 0:
+        return fmt.encode(product_sign if product_sign == sign_c else 0, 0, common_scale)
+    return fmt.encode(int(total < 0), abs(total), common_scale)
+
+
+LESS, EQUAL, GREATER, UNORDERED = 1, 2, 4, 8
+
+
+def compare(a, b, fmt, signaling=False):
+    """Relation of a to b as one of LESS, EQUAL, GREATER, UNORDERED.
+
+    A quiet comparison raises invalid for a signaling NaN only. A signaling
+    comparison raises it for any NaN.
+    """
+    kind_a, sign_a, mag_a, scale_a = fmt.decode(a)
+    kind_b, sign_b, mag_b, scale_b = fmt.decode(b)
+    kinds = (kind_a, kind_b)
+    if "snan" in kinds or "qnan" in kinds:
+        return UNORDERED, INVALID if signaling or "snan" in kinds else 0
+
+    def key(kind, sign, magnitude, scale):
+        if kind == "inf":
+            return (-1) ** sign * 2, 0
+        common = min(scale_a, scale_b)
+        return 0, (-1) ** sign * (magnitude << (scale - common))
+
+    left, right = key(kind_a, sign_a, mag_a, scale_a), key(kind_b, sign_b, mag_b, scale_b)
+    return (LESS if left < right else GREATER if left > right else EQUAL), 0
+
+
+CLASSES = ("negative infinity", "negative normal", "negative subnormal", "negative zero",
+           "positive zero", "positive subnormal", "positive normal", "positive infinity",
+           "signaling NaN", "quiet NaN")
+
+
+def classify(a, fmt):
+    """One-hot class of a; bit i stands for CLASSES[i]."""
+    kind, sign, magnitude, _ = fmt.decode(a)
+    if kind == "snan":
+        return 1 << 8
+    if kind == "qnan":
+        return 1 << 9
+    if kind == "inf":
+        rank = 0
+    elif magnitude == 0:
+        rank = 3
+    elif magnitude >> fmt.frac_width:
+        rank = 1
+    else:
+        rank = 2
+    return 1 << (7 - rank if sign == 0 else rank)
+
+
+def to_int(a, fmt, width, toward_zero=False):
+    """Float to signed two's-complement integer of `width` bits.
+
+    Rounds to nearest, ties to even, or toward zero. A NaN, an infinity or a
+    value out of range raises invalid and returns the nearest limit; a NaN
+    returns the largest integer.
+    """
+    kind, sign, magnitude, scale = fmt.decode(a)
+    mask = (1 << width) - 1
+    largest, smallest = (1 << (width - 1)) - 1, -(1 << (width - 1))
+    if kind != "finite":
+        return (smallest if kind == "inf" and sign else largest) & mask, INVALID
+    if scale >= 0:
+        rounded, remainder = magnitude << scale, 0
+    else:
+        denominator = 1 << -scale
+        rounded, remainder = divmod(magnitude, denominator)
+        if not toward_zero:
+            rounded += 2 * remainder > denominator or (2 * remainder == denominator and rounded % 2)
+    value = -rounded if sign else rounded
+    if value > largest or value < smallest:
+        return (smallest if sign else largest) & mask, INVALID
+    return value & mask, INEXACT if remainder else 0
+
+
+def from_int(bits, width, fmt):
+    """Signed two's-complement integer of `width` bits to float."""
+    value = bits - (1 << width) if bits >> (width - 1) else bits
+    return fmt.encode(int(value < 0), abs(value), 0)

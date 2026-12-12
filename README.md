@@ -4,8 +4,8 @@
 ![Verilog](https://img.shields.io/badge/RTL-Verilog--2005-%23257de0)
 ![MIT license](https://img.shields.io/badge/license-MIT-%2300b894)
 
-Portable binary floating-point adders, multipliers and format converters for
-FPGA datapaths. The arithmetic accepts one operation per clock and handles
+Portable binary floating-point adders, multipliers, fused multiply-adders,
+comparators and converters for FPGA datapaths. The arithmetic accepts one operation per clock and handles
 subnormals, signed zeros, infinities and NaNs in round-to-nearest-even mode.
 
 ![Stages of the floating-point adder](docs/img/adder-stages.png)
@@ -18,6 +18,11 @@ subnormals, signed zeros, infinities and NaNs in round-to-nearest-even mode.
 | `fp_mul` | BF16 times BF16 to BF16 | `EXP_W=8`, `FRAC_W=7` |
 | `fp_mul_widen` | BF16 times BF16 to FP32 | `EXP_W=8`, `FRAC_W=7`, `OUT_FRAC_W=23` |
 | `fp_convert` | FP32 to BF16 | `EXP_W=8`, `IN_FRAC_W=23`, `OUT_FRAC_W=7` |
+| `fp_fma` | BF16 times BF16 plus BF16, one rounding | `EXP_W=8`, `FRAC_W=7` |
+| `fp_compare` | Less, equal, greater or unordered | `EXP_W=8`, `FRAC_W=7`, `SIGNALING=0` |
+| `fp_classify` | One-hot class of a BF16 value | `EXP_W=8`, `FRAC_W=7` |
+| `fp_to_int` | BF16 to signed 16-bit integer | `EXP_W=8`, `FRAC_W=7`, `INT_W=16`, `TOWARD_ZERO=0` |
+| `fp_from_int` | Signed 16-bit integer to BF16 | `EXP_W=8`, `FRAC_W=7`, `INT_W=16` |
 
 The format is one sign bit followed by the biased exponent and the fraction,
 from most to least significant. BF16 has eight exponent bits and seven stored
@@ -41,6 +46,39 @@ fixed and rounds the encoded magnitude when narrowing.
 
 ![BF16 rounding error lies within half an ulp around unity](docs/img/bf16-rounding.png)
 
+### Fused multiply-add
+
+`fp_fma` computes a × b + c and rounds once. It normalizes the three
+significands, so a subnormal operand costs no precision, and keeps the exact
+product. The addend is shifted against the product in a frame of
+3·`FRAC_W`+8 bits, and the bits it loses below the frame become one sticky
+bit. When the addend lies more than a product width above the product, the
+product becomes the sticky bit instead. Invert the sign of `c` for
+a × b − c, or the sign of `a` for c − a × b.
+
+For example, (1 + 2^−12)² − 1 is 2^−11 + 2^−24. `fp_fma` returns that value
+exactly in FP32. A multiply followed by an add returns 2^−11, because the
+product is rounded first.
+
+### Comparison and classification
+
+`fp_compare` sets exactly one of `result[3:0]` = {unordered, greater, equal,
+less}. The two zeros are equal and any NaN operand gives unordered. With
+`SIGNALING=0` only a signaling NaN raises invalid; with `SIGNALING=1` any NaN
+does. `fp_classify` sets exactly one of ten bits, from bit 0 to bit 9:
+negative infinity, negative normal, negative subnormal, negative zero,
+positive zero, positive subnormal, positive normal, positive infinity,
+signaling NaN, quiet NaN. It has no `flags` output.
+
+### Integer conversion
+
+`fp_to_int` returns a signed two's-complement integer of `INT_W` bits. It
+rounds to nearest, ties to even, or toward zero with `TOWARD_ZERO=1`. A NaN,
+an infinity or a value out of range raises invalid and returns the nearest
+limit; a NaN returns the largest integer. Otherwise the only flag is
+inexact. `fp_from_int` takes a signed integer on `a` and rounds it to
+nearest, ties to even.
+
 ## Interface and timing
 
 | Port | Direction | Meaning |
@@ -48,7 +86,7 @@ fixed and rounds the encoded magnitude when narrowing.
 | `clk` | Input | Rising-edge transaction clock |
 | `rst` | Input | Active-high reset clears valid state at a rising edge |
 | `s_valid` | Input | Marks available operands |
-| `a`, `b` | Input | Floating-point operands. Conversion has only `a` |
+| `a`, `b`, `c` | Input | Operands. `c` is the addend of `fp_fma`. One-operand blocks have only `a` |
 | `m_valid` | Output | Marks a result and its flags |
 | `result` | Output | Encoded floating-point result |
 | `flags[3:0]` | Output | Invalid, overflow, underflow and inexact, from MSB to LSB |
@@ -65,10 +103,13 @@ backpressure, so the receiving logic must consume each valid result.
 Addition places an alignment register at latency 2 and an arithmetic
 register at latency 3. Multiplication registers the product at latency 2
 and adds an input register at latency 3. Extra conversion latency delays
-the rounded result.
+the rounded result. The fused multiply-add registers the product and the
+aligned addend at latency 2 and the sum at latency 3. Comparison,
+classification and integer conversion delay their result.
 
 A NaN becomes a positive canonical quiet NaN. A signaling NaN, opposite
-infinities added together or zero times infinity raises invalid. Tininess is
+infinities added together or zero times infinity raises invalid. In `fp_fma`,
+zero times infinity raises invalid even when `c` is a quiet NaN. Tininess is
 detected after rounding. An exact subnormal does not raise underflow.
 Exact cancellation returns positive zero unless both input zeros are negative.
 
@@ -91,6 +132,15 @@ flow table below is populated from implementation reports.
 | `bf16_widen_mul_l1` | LATENCY=1 | n/a | n/a | n/a | n/a | n/a | n/a |
 | `bf16_widen_mul_l3` | LATENCY=3 | n/a | n/a | n/a | n/a | n/a | n/a |
 | `fp32_to_bf16_l1` | LATENCY=1 | n/a | n/a | n/a | n/a | n/a | n/a |
+| `bf16_fma_l1` | LATENCY=1 | n/a | n/a | n/a | n/a | n/a | n/a |
+| `bf16_fma_l3` | LATENCY=3 | n/a | n/a | n/a | n/a | n/a | n/a |
+| `fp32_fma_l3` | FRAC_W=23, LATENCY=3 | n/a | n/a | n/a | n/a | n/a | n/a |
+| `bf16_compare` | (defaults) | n/a | n/a | n/a | n/a | n/a | n/a |
+| `bf16_classify` | (defaults) | n/a | n/a | n/a | n/a | n/a | n/a |
+| `bf16_to_int16` | (defaults) | n/a | n/a | n/a | n/a | n/a | n/a |
+| `int16_to_bf16` | (defaults) | n/a | n/a | n/a | n/a | n/a | n/a |
+| `fp32_to_int32` | FRAC_W=23, INT_W=32 | n/a | n/a | n/a | n/a | n/a | n/a |
+| `int32_to_fp32` | FRAC_W=23, INT_W=32 | n/a | n/a | n/a | n/a | n/a | n/a |
 
 - **Vivado**: Vivado, part `xczu7ev-ffvc1156-2-e` (ZCU104), out-of-context, placed and routed. Fmax = 1 / (clock period − WNS), capped by the clock pulse-width limit. BRAM counts RAMB36 tiles (a RAMB18 is 0.5).
 - **Dynamic power** is Vivado's vectorless estimate at the constrained clock, so compare it between configurations, not against measurements.
@@ -115,9 +165,17 @@ a transaction is pending. NumPy independently cross-checks random FP32
 addition and multiplication result bits. The default suite checks 1,664,278
 RTL transactions and 100,000 NumPy comparisons.
 
-This release covers add, multiply, widening multiply and conversion at a
-fixed exponent width. Fused multiply-add, comparison, classification and
-integer conversion are outside the current release.
+The fused multiply-add is checked on every operand triple of a format with
+three exponent bits and two fraction bits, at every latency, and on directed
+and random BF16 and FP32 triples whose addend is placed at chosen distances
+from the product. Integer conversion covers every BF16 value into 8, 16 and
+32 bits in both rounding modes, and every 16-bit integer into BF16 and FP32.
+NumPy cross-checks random FP32 comparisons and 32-bit integer conversions,
+and exact rational arithmetic confirms that each fused result is the nearest
+float.
+
+Rounding is to nearest, ties to even, throughout. Division, square root and
+the other rounding modes are outside the current release.
 
 ## Run locally
 

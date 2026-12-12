@@ -7,3 +7,8 @@ rtl/fp_mul_widen.v
 rtl/fp_mul.v
 rtl/fp_add.v
 rtl/fp_convert.v
+rtl/fp_fma.v
+rtl/fp_compare.v
+rtl/fp_classify.v
+rtl/fp_to_int.v
+rtl/fp_from_int.v
