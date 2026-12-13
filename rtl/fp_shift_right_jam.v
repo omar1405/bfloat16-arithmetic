@@ -9,7 +9,11 @@ module fp_shift_right_jam #(
 );
     localparam integer FULL_LEVELS = $clog2(W);
     localparam integer LEVELS = SHIFT_W < FULL_LEVELS ? SHIFT_W : FULL_LEVELS;
+    // Each entry depends only on the one before it. Some Verilator versions treat
+    // the whole array as one signal and report a loop.
+    /* verilator lint_off UNOPTFLAT */
     wire [W-1:0] levels [0:LEVELS];
+    /* verilator lint_on UNOPTFLAT */
     genvar i;
 
     assign levels[0] = value;

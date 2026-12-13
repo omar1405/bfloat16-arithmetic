@@ -8,7 +8,11 @@ module fp_normalize #(
     output wire [COUNT_W-1:0] distance
 );
     localparam integer PAD_W = 1 << COUNT_W;
+    // Each entry depends only on the one before it. Some Verilator versions treat
+    // the whole array as one signal and report a loop.
+    /* verilator lint_off UNOPTFLAT */
     wire [PAD_W-1:0] levels [0:COUNT_W];
+    /* verilator lint_on UNOPTFLAT */
     genvar i;
 
     assign levels[0] = {value, {(PAD_W-W){1'b0}}};
