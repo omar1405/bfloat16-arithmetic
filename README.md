@@ -165,7 +165,7 @@ flow table below is populated from implementation reports.
 
 ![LUTs, flip-flops and Fmax per configuration](docs/img/ppa.png)
 
-The goal is 250 MHz or more, and every block reaches it at its default `LATENCY`, in both formats. Vivado gets a tighter 2.5 ns constraint, so that the reported Fmax is the limit of the design and not of the constraint. The rows with fewer stages show what each stage buys: the FP32 fused multiply-add goes from 126 MHz with three stages to 297 MHz with eight, and needs 19% fewer LUTs. Use a short pipeline only where a low latency matters more than the clock.
+The goal is 250 MHz or more. Every block in the table reaches it at its default `LATENCY` or with fewer stages. Vivado gets a tighter 2.5 ns constraint, so that the reported Fmax is the limit of the design and not of the constraint. The rows with fewer stages show what each stage buys: the FP32 fused multiply-add goes from 126 MHz with three stages to 297 MHz with eight, and needs 19% fewer LUTs. Use a short pipeline only where a low latency matters more than the clock.
 
 The [Yosys resource snapshot](ppa/results/ppa_yosys.csv) records the 25
 configurations mapped to UltraScale+ primitives. Reproduce the mapping with
