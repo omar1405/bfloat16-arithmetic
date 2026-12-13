@@ -4,7 +4,7 @@ module fp_mul_widen #(
     parameter integer EXP_W = 8,
     parameter integer FRAC_W = 7,
     parameter integer OUT_FRAC_W = 23,
-    parameter integer LATENCY = 1
+    parameter integer LATENCY = 4
 ) (
     input wire clk,
     input wire rst,
@@ -23,12 +23,15 @@ module fp_mul_widen #(
     localparam signed [SCALE_W-1:0] BIAS = (1 << (EXP_W-1)) - 1;
     localparam signed [SCALE_W-1:0] ONE = 1;
     localparam integer INPUT_REG = LATENCY > 2 ? 1 : 0;
-    localparam integer PRODUCT_REG = LATENCY > 1 ? 1 : 0;
-    localparam integer OUTPUT_REG = LATENCY - INPUT_REG - PRODUCT_REG;
+    localparam integer NORM_REG = LATENCY > 3 ? 1 : 0;
+    // Further product registers let the tool pipeline a multiplier made of DSP blocks.
+    localparam integer PRODUCT_REG = LATENCY > 5 ? 3 : LATENCY > 4 ? 2 : LATENCY > 1 ? 1 : 0;
+    localparam integer OUTPUT_REG = LATENCY - INPUT_REG - PRODUCT_REG - NORM_REG;
     localparam [OUT_W-1:0] QNAN = {1'b0, {EXP_W{1'b1}}, 1'b1, {(OUT_FRAC_W-1){1'b0}}};
 
     wire [EXP_W+FRAC_W:0] in_a, in_b;
-    wire input_valid, product_valid;
+    wire input_valid, product_valid, pack_valid;
+    wire sign_pack, nan_pack, invalid_pack, inf_pack;
     wire sign, sign_next, nan, nan_next, invalid, invalid_next, inf, inf_next;
     wire exp_zero_a, exp_zero_b, exp_ones_a, exp_ones_b;
     wire frac_zero_a, frac_zero_b, nan_a, nan_b, inf_a, inf_b;
@@ -83,18 +86,22 @@ module fp_mul_widen #(
         .m_data({mag_next,exp_next,sign_next,nan_next,invalid_next,inf_next})
     );
     fp_round #(
-        .EXP_W(EXP_W), .FRAC_W(OUT_FRAC_W), .IN_W(PROD_W), .SCALE_W(SCALE_W)
+        .EXP_W(EXP_W), .FRAC_W(OUT_FRAC_W), .IN_W(PROD_W), .SCALE_W(SCALE_W),
+        .TAG_W(4), .NORM_REG(NORM_REG)
     ) pack (
+        .clk(clk), .rst(rst), .s_valid(product_valid),
+        .s_tag({sign_next,nan_next,invalid_next,inf_next}), .m_valid(pack_valid),
+        .m_tag({sign_pack,nan_pack,invalid_pack,inf_pack}),
         .sign(sign_next), .magnitude(mag_next), .exp_top(exp_next),
         .result(finite_result), .flags(finite_flags)
     );
-    assign selected = nan_next ? QNAN
-                    : inf_next ? {sign_next, {EXP_W{1'b1}}, {OUT_FRAC_W{1'b0}}}
+    assign selected = nan_pack ? QNAN
+                    : inf_pack ? {sign_pack, {EXP_W{1'b1}}, {OUT_FRAC_W{1'b0}}}
                     : finite_result;
-    assign selected_flags = nan_next ? {invalid_next, 3'b000}
-                          : inf_next ? 4'b0000 : finite_flags;
+    assign selected_flags = nan_pack ? {invalid_pack, 3'b000}
+                          : inf_pack ? 4'b0000 : finite_flags;
     fp_delay #(.W(OUT_W+4), .LATENCY(OUTPUT_REG)) output_stage (
-        .clk(clk), .rst(rst), .s_valid(product_valid),
+        .clk(clk), .rst(rst), .s_valid(pack_valid),
         .s_data({selected,selected_flags}), .m_valid(m_valid), .m_data({result,flags})
     );
 endmodule

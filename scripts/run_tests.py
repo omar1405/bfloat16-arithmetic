@@ -198,13 +198,14 @@ def run_extra(name, op, fmt, vectors, latencies, work, rtl, int_w=16, mode=0):
     return checked
 
 
-def extra_cases(args, rng, random_pairs, latencies, wide_latencies, work, rtl):
+def extra_cases(args, rng, random_pairs, latencies, wide_latencies, fma_deep, work, rtl):
     checked = 0
     # Exhaustive in the smallest format: every triple for the fused multiply-add,
     # every pair for the comparison, every value for the rest.
     tiny = Format(3, 2)
     values = range(1 << (tiny.sign_position + 1))
-    checked += run_extra("tiny_fma", "fma", tiny, itertools.product(values, repeat=3), latencies, work, rtl)
+    checked += run_extra("tiny_fma", "fma", tiny, itertools.product(values, repeat=3),
+                         (*latencies, *fma_deep), work, rtl)
     for mode in (0, 1):
         checked += run_extra(f"tiny_compare_{mode}", "compare", tiny,
                              ((a, b, 0) for a, b in itertools.product(values, repeat=2)),
@@ -216,12 +217,12 @@ def extra_cases(args, rng, random_pairs, latencies, wide_latencies, work, rtl):
         values = range(1 << (small.sign_position + 1))
         triples = ((a, b, c) for a, b in itertools.product(values, repeat=2)
                    for c in range((a * 7 + b) % 16, 256, 16))
-        checked += run_extra("small_fma", "fma", small, triples, (3,), work, rtl)
+        checked += run_extra("small_fma", "fma", small, triples, (8,), work, rtl)
 
     for fmt in (BF16, FP32):
         tag = fmt.frac_width
         checked += run_extra(f"fma_{tag}", "fma", fmt, fma_vectors(fmt, random_pairs, rng),
-                             wide_latencies, work, rtl)
+                             (*wide_latencies, *fma_deep), work, rtl)
         for mode in (0, 1):
             checked += run_extra(f"compare_{tag}_{mode}", "compare", fmt,
                                  ((a, b, 0) for a, b in binary_vectors(fmt, random_pairs, rng)),
@@ -265,10 +266,13 @@ def main():
     random_pairs = 500 if args.quick else 25_000
     if args.full:
         random_pairs = 1_000_000
+    # Register depths with a stage placement of their own: 0 to 5 for addition,
+    # 0 to 6 for multiplication, 0 to 8 for the fused multiply-add.
     latencies = range(4)
     wide_latencies = (0, 3) if args.quick else latencies
     if args.full:
         wide_latencies = (3,)
+    deep = {"add": (4, 5), "mul": (4, 5, 6), "fma": (5, 8) if args.quick else (4, 5, 6, 7, 8)}
     checked = 0
 
     tiny_formats = (Format(3, 2),) if args.quick else (Format(3, 2), Format(4, 3))
@@ -277,7 +281,7 @@ def main():
         for op in ("add", "mul"):
             checked += run_case(
                 f"tiny_e{fmt.exp_width}f{fmt.frac_width}_{op}", op, fmt, fmt,
-                itertools.product(values, repeat=2), latencies, work, rtl,
+                itertools.product(values, repeat=2), (*latencies, *deep[op]), work, rtl,
             )
 
     for op, source, dest in (
@@ -286,7 +290,7 @@ def main():
     ):
         checked += run_case(
             f"{op}_{source.frac_width}_{dest.frac_width}", op, source, dest,
-            binary_vectors(source, random_pairs, rng), wide_latencies, work, rtl,
+            binary_vectors(source, random_pairs, rng), (*wide_latencies, *deep[op]), work, rtl,
         )
 
     bf16_values = ((bits, 0) for bits in range(65_536 if not args.quick else 2_048))
@@ -295,7 +299,7 @@ def main():
         "narrow", "convert", FP32, BF16,
         narrowing_vectors(random_pairs, rng), wide_latencies, work, rtl,
     )
-    checked += extra_cases(args, rng, random_pairs, latencies, wide_latencies, work, rtl)
+    checked += extra_cases(args, rng, random_pairs, latencies, wide_latencies, deep["fma"], work, rtl)
     print(f"PASS {checked:,} simulated results and flags total")
 
 

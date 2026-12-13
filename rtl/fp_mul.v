@@ -2,7 +2,7 @@
 module fp_mul #(
     parameter integer EXP_W = 8,
     parameter integer FRAC_W = 7,
-    parameter integer LATENCY = 1
+    parameter integer LATENCY = 6
 ) (
     input wire clk,
     input wire rst,

@@ -17,10 +17,13 @@ full:
 
 lint:
 	$(VERILATOR) --lint-only -Wall --language 1364-2005 --top-module fp_add -GLATENCY=3 $(RTL)
+	$(VERILATOR) --lint-only -Wall --language 1364-2005 --top-module fp_add -GLATENCY=5 $(RTL)
 	$(VERILATOR) --lint-only -Wall --language 1364-2005 --top-module fp_mul_widen -GLATENCY=3 $(RTL)
+	$(VERILATOR) --lint-only -Wall --language 1364-2005 --top-module fp_mul_widen -GLATENCY=6 $(RTL)
 	$(VERILATOR) --lint-only -Wall --language 1364-2005 --top-module fp_mul $(RTL)
 	$(VERILATOR) --lint-only -Wall --language 1364-2005 --top-module fp_convert $(RTL)
 	$(VERILATOR) --lint-only -Wall --language 1364-2005 --top-module fp_fma -GLATENCY=3 $(RTL)
+	$(VERILATOR) --lint-only -Wall --language 1364-2005 --top-module fp_fma -GLATENCY=8 $(RTL)
 	$(VERILATOR) --lint-only -Wall --language 1364-2005 --top-module fp_fma -GFRAC_W=23 $(RTL)
 	$(VERILATOR) --lint-only -Wall --language 1364-2005 --top-module fp_compare $(RTL)
 	$(VERILATOR) --lint-only -Wall --language 1364-2005 --top-module fp_classify $(RTL)

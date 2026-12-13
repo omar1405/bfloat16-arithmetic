@@ -91,7 +91,7 @@ nearest, ties to even.
 | `result` | Output | Encoded floating-point result |
 | `flags[3:0]` | Output | Invalid, overflow, underflow and inexact, from MSB to LSB |
 
-`LATENCY` is 0 through 3 and defaults to 1. For `LATENCY` of at least 1, a
+`LATENCY` sets the number of register stages. For `LATENCY` of at least 1, a
 rising edge E0 with `s_valid=1` and `rst=0` accepts operands. A synchronous
 consumer samples that result at E0+`LATENCY`. At 0, the receiver samples the
 combinational result at E0 and reset masks `m_valid` immediately. An input
@@ -100,12 +100,22 @@ pending outputs and payload is unspecified while `m_valid=0`.
 
 The interface accepts one set of operands each clock. It has no output
 backpressure, so the receiving logic must consume each valid result.
-Addition places an alignment register at latency 2 and an arithmetic
-register at latency 3. Multiplication registers the product at latency 2
-and adds an input register at latency 3. Extra conversion latency delays
-the rounded result. The fused multiply-add registers the product and the
-aligned addend at latency 2 and the sum at latency 3. Comparison,
-classification and integer conversion delay their result.
+The defaults of the arithmetic blocks are deep enough for 250 MHz on a Zynq
+UltraScale+ in both formats. Each step up adds one register at the place in
+the table. Larger values delay the rounded result, as they do from the start
+in the comparison, classification and conversion blocks, whose default is 1.
+
+| `LATENCY` | `fp_add` | `fp_mul`, `fp_mul_widen` | `fp_fma` |
+|--:|---|---|---|
+| 1 | result | result | result |
+| 2 | aligned operands | product | product and aligned addend |
+| 3 | sum | operands | sum |
+| 4 | normalized sum | normalized product | normalized sum |
+| 5 | compared and swapped operands | inside the product | prepared operands |
+| 6 | | inside the product | inside the product |
+| 7 | | | inside the product |
+| 8 | | | subnormal shift |
+| Default | 5 | 6, and 4 for `fp_mul_widen` | 8 |
 
 A NaN becomes a positive canonical quiet NaN. A signaling NaN, opposite
 infinities added together or zero times infinity raises invalid. In `fp_fma`,
@@ -122,19 +132,25 @@ flow table below is populated from implementation reports.
 <!-- PPA-TABLE:BEGIN -->
 | Config | Parameters | LUT | FF | BRAM | DSP | Fmax (MHz) | Dynamic power (mW) |
 |---|---|--:|--:|--:|--:|--:|--:|
-| `bf16_add_l1` | FRAC_W=7, LATENCY=1 | 273 | 21 | 0.0 | 0 | 202 | 14 |
-| `bf16_add_l3` | FRAC_W=7, LATENCY=3 | 281 | 83 | 0.0 | 0 | 376 | 17 |
+| `bf16_add_l1` | FRAC_W=7, LATENCY=1 | 260 | 21 | 0.0 | 0 | 196 | 14 |
+| `bf16_add_l3` | FRAC_W=7, LATENCY=3 | 268 | 84 | 0.0 | 0 | 361 | 16 |
+| `bf16_add_l5` | FRAC_W=7, LATENCY=5 | 311 (14 as RAM) | 119 | 0.0 | 0 | 476 | 16 |
 | `bf16_mul_l1` | LATENCY=1 | 306 | 21 | 0.0 | 0 | 214 | 22 |
-| `bf16_mul_l3` | LATENCY=3 | 262 | 88 | 0.0 | 0 | 343 | 18 |
-| `fp32_add_l1` | LATENCY=1 | 501 | 37 | 0.0 | 0 | 144 | 30 |
-| `fp32_add_l3` | LATENCY=3 | 583 | 148 | 0.0 | 0 | 234 | 39 |
-| `fp32_mul_l3` | FRAC_W=23, LATENCY=3 | 612 | 172 | 0.0 | 2 | 167 | 65 |
+| `bf16_mul_l3` | LATENCY=3 | 279 | 87 | 0.0 | 0 | 347 | 20 |
+| `fp32_add_l1` | LATENCY=1 | 481 | 37 | 0.0 | 0 | 146 | 28 |
+| `fp32_add_l3` | LATENCY=3 | 562 | 153 | 0.0 | 0 | 245 | 37 |
+| `fp32_add_l5` | LATENCY=5 | 523 (14 as RAM) | 234 | 0.0 | 0 | 380 | 34 |
+| `fp32_mul_l3` | FRAC_W=23, LATENCY=3 | 619 | 167 | 0.0 | 2 | 173 | 63 |
+| `fp32_mul_l6` | FRAC_W=23, LATENCY=6 | 532 (21 as RAM) | 260 | 0.0 | 2 | 292 | 57 |
 | `bf16_widen_mul_l1` | LATENCY=1 | 348 | 37 | 0.0 | 0 | 184 | 25 |
 | `bf16_widen_mul_l3` | LATENCY=3 | 307 | 105 | 0.0 | 0 | 274 | 25 |
+| `bf16_widen_mul_l4` | LATENCY=4 | 296 | 137 | 0.0 | 0 | 360 | 19 |
 | `fp32_to_bf16_l1` | LATENCY=1 | 30 | 21 | 0.0 | 0 | 646 | 1 |
-| `bf16_fma_l1` | LATENCY=1 | 761 | 21 | 0.0 | 0 | 112 | 40 |
-| `bf16_fma_l3` | LATENCY=3 | 647 | 129 | 0.0 | 0 | 232 | 39 |
-| `fp32_fma_l3` | FRAC_W=23, LATENCY=3 | 1,853 | 244 | 0.0 | 2 | 128 | 133 |
+| `bf16_fma_l1` | LATENCY=1 | 723 | 21 | 0.0 | 0 | 108 | 43 |
+| `bf16_fma_l3` | LATENCY=3 | 658 | 139 | 0.0 | 0 | 217 | 40 |
+| `bf16_fma_l6` | LATENCY=6 | 579 (6 as RAM) | 301 | 0.0 | 0 | 475 | 35 |
+| `fp32_fma_l3` | FRAC_W=23, LATENCY=3 | 1,682 | 255 | 0.0 | 2 | 126 | 126 |
+| `fp32_fma_l8` | FRAC_W=23, LATENCY=8 | 1,357 (23 as RAM) | 639 | 0.0 | 2 | 297 | 90 |
 | `bf16_compare` | (defaults) | 35 | 6 | 0.0 | 0 | 775 | 0 |
 | `bf16_classify` | (defaults) | 13 | 11 | 0.0 | 0 | 775 | 0 |
 | `bf16_to_int16` | (defaults) | 103 | 19 | 0.0 | 0 | 466 | 1 |
@@ -149,9 +165,9 @@ flow table below is populated from implementation reports.
 
 ![LUTs, flip-flops and Fmax per configuration](docs/img/ppa.png)
 
-All runs used a 2.5 ns constraint (400 MHz). The comparison, the classification, the narrowing conversion and the BF16 integer conversions meet it. The adders, multipliers, fused multiply-adds and FP32 integer conversions do not, so constrain them at the period their Fmax allows. Three register stages raise the BF16 adder from 202 to 376 MHz and the BF16 fused multiply-add from 112 to 232 MHz. The FP32 fused multiply-add closes at 128 MHz with three stages.
+The goal is 250 MHz or more, and every block reaches it at its default `LATENCY`, in both formats. Vivado gets a tighter 2.5 ns constraint, so that the reported Fmax is the limit of the design and not of the constraint. The rows with fewer stages show what each stage buys: the FP32 fused multiply-add goes from 126 MHz with three stages to 297 MHz with eight, and needs 19% fewer LUTs. Use a short pipeline only where a low latency matters more than the clock.
 
-The [Yosys resource snapshot](ppa/results/ppa_yosys.csv) records the 19
+The [Yosys resource snapshot](ppa/results/ppa_yosys.csv) records the 25
 configurations mapped to UltraScale+ primitives. Reproduce the mapping with
 `make synth`. The script writes resource counts to
 `build/synth/resources.csv`.
@@ -165,7 +181,7 @@ includes exhaustive operand pairs in two tiny formats, every BF16 encoding
 for widening conversion, directed single-precision and BF16 boundaries,
 deterministic random vectors, continuous traffic, bubbles and reset while
 a transaction is pending. NumPy independently cross-checks random FP32
-addition and multiplication result bits. The default suite checks 5,325,751
+addition and multiplication result bits. The default suite checks 7,816,367
 RTL results and 100,000 NumPy comparisons.
 
 The fused multiply-add is checked on every operand triple of a format with
